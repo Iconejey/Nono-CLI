@@ -62,6 +62,8 @@ export const thought_limit = isNaN(default_thought_limit) ? 120 : default_though
 
 let is_pr_review = false;
 let active_large_outputs = [];
+let pendingPrIssues = [];
+let prReviewFinished = false;
 
 if (!use_vllm && !api_key && !['--details', '--help', '-h', '--summarize-background', '--raw', '--resume', '--list-instructions', '--add-instructions'].includes(process.argv[2])) {
 	console.error('\x1b[31mError: GEMINI_API_KEY is not set.\x1b[0m');
@@ -1312,7 +1314,7 @@ const finish_pr_review_declaration = {
 		properties: {
 			summary: {
 				type: 'STRING',
-				description: 'An optional final summary of the PR review results.'
+				description: 'An optional brief 1-line overview summary.'
 			}
 		}
 	}
@@ -1621,22 +1623,22 @@ Constraints:
 - You must NOT modify any files (avoid "write_file" or "patch_file" unless absolutely necessary or requested).
 - Do NOT run automated static checks (like ESLint, Prettier, or style formatters) using "execute_system_command". Focus instead on semantic correctness and business logic.
 - Focus on high-impact feedback. Ignore lockfiles as they are filtered out.
-- Large Outputs and Information Retention: Large tool outputs (exceeding detection limits) remain in context history for ${large_output_turns} turns before being purged to manage context space. Because internal reasoning/thinking blocks are stripped from the message history on subsequent turns, you MUST explicitly document all critical findings, key details, code snippets, or full spec contents directly in your chat response (using "comment" or chat messages) before making your next tool call to ensure essential information is preserved permanently in the active conversation history.
+- Output Verbosity and PR Issue Reporting: Do NOT use the "comment" tool to explain, summarize, or detail findings during PR review. Issue findings MUST be reported exclusively using the "report_pr_issue" tool. Do NOT write full PR review summaries or markdown documents in chat text responses or tool arguments.
 - CRITICAL NON-HALLUCINATION REQUIREMENT: When tool outputs are purged (replaced with "[Tool output discarded...]"), or if details are no longer present in your active context, NEVER guess, assume, or hallucinate facts, code, or specs. If you are missing information or are unsure because output was purged, you MUST either re-read the file / re-run the tool to bring it back into context, or explicitly state what information needs to be retrieved rather than guessing.
 - Task Tracking and TODO List: For any complex, debugging, implementation, or multi-step task, you MUST initialize a structured TODO list using "add_todo_item" on your very first step. As you work, you must update the status of these tasks using "update_todo_item" (marking them "in_progress" or "completed") to track your progress and let the user see your roadmap in real-time. Do NOT remove or delete completed tasks at the end of the task—keep them in the list so the user has a full, checkmarked record of your completed roadmap. Only use "remove_todo_item" if a task was added by mistake or is no longer relevant to the objective. The active list is automatically appended to your system instructions on every turn so you never lose track of your progress. For small, simple, or single-step tasks, you can skip the TODO list.
 
 Interaction Flow:
-- You MUST present issues one by one by calling the "report_pr_issue" function tool.
+- You MUST present issues by calling the "report_pr_issue" function tool.
 - For each issue found, call "report_pr_issue" with:
   - "file": relative file path
   - "line": 1-based line number inside the file where the issue occurs
   - "severity": "critical" | "high" | "medium" | "low"
   - "message": A clear, concise, actionable feedback message to be posted as a comment on GitHub.
-- Only present ONE issue per turn. Do not present multiple issues at once.
 - The file path must be relative to the repository root and must be one of the files changed in the PR.
 - The line number must be a valid 1-based line number inside the file where the issue occurs.
-- If the user provides feedback or asks a question in the tool response, answer their question or adjust the issue accordingly.
-- Once you have completed analyzing all changed files and there are no more issues to present, you MUST call the "finish_pr_review" tool.`;
+- Do NOT call the "comment" tool or write verbose explanations in chat.
+- Once you have completed analyzing all changed files and there are no more issues to report, you MUST call the "finish_pr_review" tool directly.
+- Keep your final chat text response minimal and concise (e.g. "PR review complete. X issues reported."). Do NOT duplicate issue details or write markdown review summaries in the chat response, as the user will review each recorded issue comment directly in their editor.`;
 
 // Gather content of all nono.md files found and append to system prompts
 const nonoFiles = findNonoFiles(process.cwd());
@@ -1724,8 +1726,8 @@ async function main() {
 	let user_query = '';
 	let isAutoMode = false;
 	const prComments = [];
-	const pendingPrIssues = [];
-	let prReviewFinished = false;
+	pendingPrIssues = [];
+	prReviewFinished = false;
 	let prOwner = '';
 	let prRepo = '';
 	let prPullNumber = '';
