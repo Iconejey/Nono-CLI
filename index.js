@@ -3026,8 +3026,8 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 						}
 
 						// Clean up dangling parenthesis/braces/malformed tags before <tool_call>
-						content_text = content_text.replace(/[\r\n]\s*[)}]\s*(?=[\r\n]\s*<tool_call>)/gi, '\n');
-						content_text = content_text.replace(/<tool_call>\s*[)}]\s*(?=[\r\n]\s*<tool_call>)/gi, '');
+						content_text = content_text.replace(/[\r\n]\s*[)}]\s*(?=[\r\n]\s*<\|?tool_call\|?>)/gi, '\n');
+						content_text = content_text.replace(/<\|?tool_call\|?>\s*[)}]\s*(?=[\r\n]\s*<\|?tool_call\|?>)/gi, '');
 
 						let reasoning = (choice?.message?.reasoning_content || '').trim();
 						let full_text = content_text;

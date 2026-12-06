@@ -74,7 +74,7 @@ export function cleanModelText(text) {
 	cleaned = cleaned.replace(/<think>[\s\S]*/gi, '');
 
 	// Strip dangling tool-calling tags
-	cleaned = cleaned.replace(/<\/?(tool_call|function|parameter)(=[a-zA-Z0-9_-]+)?>/gi, '');
+	cleaned = cleaned.replace(/<\/?\|?(tool_call|function|parameter)(=[a-zA-Z0-9_-]+)?\|?>/gi, '');
 
 	// 4. Restore single-backtick inline code blocks
 	cleaned = cleaned.replace(/__INLINE_CODE_PLACEHOLDER_(\d+)__/g, (match, p1) => {
@@ -89,18 +89,52 @@ export function cleanModelText(text) {
 	return cleaned.trim();
 }
 
+export function parseGemmaArgs(args_str) {
+	const args = {};
+	if (!args_str) return args;
+
+	const str = args_str.trim();
+
+	try {
+		return JSON.parse(`{${str}}`);
+	} catch (e) {
+		// silent fallback to kv regex
+	}
+
+	const kv_regex = /([a-zA-Z0-9_-]+)\s*:\s*(?:<\|"\|>([\s\S]*?)<\|"\|>|"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|(\{[\s\S]*?\}|\[[\s\S]*?\]|true|false|\d+(?:\.\d+)?|[^,{}]+))/g;
+	let m;
+	while ((m = kv_regex.exec(str)) !== null) {
+		const key = m[1];
+		let val = m[2] ?? m[3] ?? m[4] ?? m[5];
+		if (val !== undefined) {
+			val = val.trim();
+			if (val === 'true') val = true;
+			else if (val === 'false') val = false;
+			else if (!isNaN(val) && val !== '') val = Number(val);
+			else if ((val.startsWith('{') && val.endsWith('}')) || (val.startsWith('[') && val.endsWith(']'))) {
+				try {
+					val = JSON.parse(val);
+				} catch (e) {}
+			}
+			args[key] = val;
+		}
+	}
+	return args;
+}
+
 export function parseTextToolCalls(text) {
 	const tool_calls = [];
 	if (!text) return tool_calls;
 
-	const tool_call_regex = /<tool_call>([\s\S]*?)<\/tool_call>/gi;
+	const tool_call_regex = /<\|?tool_call\|?>([\s\S]*?)(?:<\/?tool_call\|?>|<\/tool_call>|$)/gi;
 	let match;
 	while ((match = tool_call_regex.exec(text)) !== null) {
-		const content = match[1].trim();
+		const raw_content = match[1].trim();
+		if (!raw_content) continue;
 
-		if (content.startsWith('{')) {
+		if (raw_content.startsWith('{')) {
 			try {
-				const parsed = JSON.parse(content);
+				const parsed = JSON.parse(raw_content);
 				if (parsed.name) {
 					tool_calls.push({
 						name: parsed.name,
@@ -114,8 +148,21 @@ export function parseTextToolCalls(text) {
 			}
 		}
 
+		const gemma_match = raw_content.match(/^call:([a-zA-Z0-9_-]+)\s*\{([\s\S]*)\}$/s);
+		if (gemma_match) {
+			const name = gemma_match[1];
+			const args_str = gemma_match[2];
+			const args = parseGemmaArgs(args_str);
+			tool_calls.push({
+				name: name,
+				args: args,
+				id: `call_${Math.random().toString(36).substring(2, 11)}`
+			});
+			continue;
+		}
+
 		const function_regex = /<function=([a-zA-Z0-9_-]+)>([\s\S]*?)<\/function>/i;
-		const func_match = content.match(function_regex);
+		const func_match = raw_content.match(function_regex);
 		if (func_match) {
 			const name = func_match[1];
 			const inner = func_match[2];
@@ -150,8 +197,8 @@ export function convertToGeminiResponse(choice) {
 	let text = msg.content || '';
 
 	const text_tool_calls = parseTextToolCalls(text);
+	text = text.replace(/<\|?tool_call\|?>[\s\S]*?(?:<\/?tool_call\|?>|<\/tool_call>|$)/gi, '').trim();
 	text = cleanModelText(text);
-	text = text.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '').trim();
 
 	if (text) parts.push({ text: text });
 
