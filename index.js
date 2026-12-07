@@ -74,8 +74,9 @@ if (!use_vllm && !api_key && !['--details', '--help', '-h', '--summarize-backgro
 let ai = null;
 async function ensureAiInitialized() {
 	if (ai) return;
+	const key = api_key || process.env.GEMINI_API_KEY;
 	const { GoogleGenAI } = await import('@google/genai');
-	ai = api_key ? new GoogleGenAI({ apiKey: api_key }) : null;
+	ai = key ? new GoogleGenAI({ apiKey: key }) : null;
 }
 
 let openai = null;
@@ -428,12 +429,48 @@ Drop anything that is no longer useful. Format as clear bullet points, grouped b
 	try {
 		let summary = '';
 		if (use_vllm) {
-			const oai_response = await openai.chat.completions.create({
-				model: vllm_model_name,
-				messages: convertToOpenAIMessages(history_to_summarize, summary_prompt)
-			});
-			summary = oai_response.choices?.[0]?.message?.content || '';
-			summary = cleanModelText(summary);
+			try {
+				const oai_response = await openai.chat.completions.create({
+					model: vllm_model_name,
+					messages: convertToOpenAIMessages(history_to_summarize, summary_prompt)
+				});
+				summary = oai_response.choices?.[0]?.message?.content || '';
+				summary = cleanModelText(summary);
+			} catch (vllm_err) {
+				const current_gemini_key = api_key || process.env.GEMINI_API_KEY;
+				if (current_gemini_key) {
+					try {
+						console.log(`${verbose ? '\x1b[36m' : '\x1b[90m'}• vLLM context limit reached during summarization. Falling back to Gemini API...\x1b[0m`);
+						await ensureAiInitialized();
+						if (ai) {
+							const gemini_model = process.env.GEMINI_MODEL || model_name || 'gemini-3.5-flash';
+							const response = await ai.models.generateContent({
+								model: gemini_model,
+								contents: contents
+							});
+							summary = response.candidates?.[0]?.content?.parts?.[0]?.text || '';
+							summary = cleanModelText(summary);
+						}
+					} catch (gemini_err) {
+						// Gemini fallback failed
+					}
+				}
+				if (!summary) {
+					try {
+						console.log(`${verbose ? '\x1b[36m' : '\x1b[90m'}• vLLM context limit reached during summarization. Pruning old tool outputs and retrying...\x1b[0m`);
+						const pruned_to_summarize = JSON.parse(JSON.stringify(history_to_summarize));
+						pruneHistory(pruned_to_summarize, true);
+						const oai_response = await openai.chat.completions.create({
+							model: vllm_model_name,
+							messages: convertToOpenAIMessages(pruned_to_summarize, summary_prompt)
+						});
+						summary = oai_response.choices?.[0]?.message?.content || '';
+						summary = cleanModelText(summary);
+					} catch (prune_err) {
+						// Pruned vLLM summarization failed
+					}
+				}
+			}
 		} else {
 			const response = await ai.models.generateContent({
 				model: model_name,
