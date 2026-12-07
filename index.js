@@ -245,7 +245,7 @@ function drawBottomLine() {
 		clearBottomLine();
 	}
 	let current_tokens = latest_context_size || 0;
-	let token_limit = use_vllm ? vllm_max_context : parseInt(process.env.NONO_SUMMARIZE_TOKEN_LIMIT, 10) || 40000;
+	let token_limit = use_vllm ? vllm_max_context : 80000;
 
 	const vllmData = getVllmServiceData(latest_vllm_stats);
 	if (use_vllm && vllmData) {
@@ -476,7 +476,7 @@ async function ensureContextLimit(history, session_path, item_to_add = null) {
 		let total_tokens = 0;
 		if (item_to_add) {
 			if (use_vllm) {
-				total_tokens = Math.round(JSON.stringify(temp_history).length / 3.7);
+				total_tokens = Math.round(JSON.stringify(temp_history).length / 3.3);
 			} else if (ai) {
 				try {
 					const token_count_res = await ai.models.countTokens({
@@ -485,16 +485,16 @@ async function ensureContextLimit(history, session_path, item_to_add = null) {
 					});
 					total_tokens = token_count_res.totalTokens || 0;
 				} catch (e) {
-					total_tokens = Math.round(JSON.stringify(temp_history).length / 3.7);
+					total_tokens = Math.round(JSON.stringify(temp_history).length / 3.3);
 				}
 			} else {
-				total_tokens = Math.round(JSON.stringify(temp_history).length / 3.7);
+				total_tokens = Math.round(JSON.stringify(temp_history).length / 3.3);
 			}
 		} else {
 			total_tokens = latest_context_size || 0;
 			if (total_tokens === 0) {
 				if (use_vllm) {
-					total_tokens = Math.round(JSON.stringify(history).length / 3.7);
+					total_tokens = Math.round(JSON.stringify(history).length / 3.3);
 				} else if (ai) {
 					try {
 						const token_count_res = await ai.models.countTokens({
@@ -503,10 +503,10 @@ async function ensureContextLimit(history, session_path, item_to_add = null) {
 						});
 						total_tokens = token_count_res.totalTokens || 0;
 					} catch (e) {
-						total_tokens = Math.round(JSON.stringify(history).length / 3.7);
+						total_tokens = Math.round(JSON.stringify(history).length / 3.3);
 					}
 				} else {
-					total_tokens = Math.round(JSON.stringify(history).length / 3.7);
+					total_tokens = Math.round(JSON.stringify(history).length / 3.3);
 				}
 			}
 		}
@@ -518,8 +518,8 @@ async function ensureContextLimit(history, session_path, item_to_add = null) {
 			return true;
 		}).length;
 
-		const token_limit = use_vllm ? vllm_max_context : parseInt(process.env.NONO_SUMMARIZE_TOKEN_LIMIT, 10) || 40000;
-		const threshold = use_vllm ? Math.round(token_limit * 0.9) : token_limit;
+		const token_limit = use_vllm ? vllm_max_context : 80000;
+		const threshold = Math.round(token_limit * 0.8);
 
 		if (total_tokens > threshold && user_turns >= 3) {
 			console.log(`${verbose ? '\x1b[36m' : '\x1b[90m'}• Session history is growing large (${total_tokens} tokens). Compressing...\x1b[0m`);
@@ -531,7 +531,7 @@ async function ensureContextLimit(history, session_path, item_to_add = null) {
 
 			let new_total_tokens = 0;
 			if (use_vllm) {
-				new_total_tokens = Math.round(JSON.stringify(history).length / 3.7);
+				new_total_tokens = Math.round(JSON.stringify(history).length / 3.3);
 			} else if (ai) {
 				try {
 					const token_count_res = await ai.models.countTokens({
@@ -540,10 +540,10 @@ async function ensureContextLimit(history, session_path, item_to_add = null) {
 					});
 					new_total_tokens = token_count_res.totalTokens || 0;
 				} catch (e) {
-					new_total_tokens = Math.round(JSON.stringify(history).length / 3.7);
+					new_total_tokens = Math.round(JSON.stringify(history).length / 3.3);
 				}
 			} else {
-				new_total_tokens = Math.round(JSON.stringify(history).length / 3.7);
+				new_total_tokens = Math.round(JSON.stringify(history).length / 3.3);
 			}
 			latest_context_size = new_total_tokens;
 			console.log(`${verbose ? '\x1b[36m' : '\x1b[90m'}• Reduced to ${formatK(new_total_tokens)} tokens\x1b[0m`);
@@ -652,7 +652,7 @@ async function finishProgress(final_text, grounding_sources) {
 		console.log();
 	}
 
-	const token_limit = use_vllm ? vllm_max_context : parseInt(process.env.NONO_SUMMARIZE_TOKEN_LIMIT, 10) || 40000;
+	const token_limit = use_vllm ? vllm_max_context : 80000;
 	const current_tokens = latest_context_size || 0;
 	const pct = token_limit > 0 ? Math.round((current_tokens / token_limit) * 100) : 0;
 	const formatted_current = (current_tokens / 1000).toFixed(1) + 'K';
@@ -2080,10 +2080,10 @@ async function main() {
 			}
 		}
 
-		const token_limit = use_vllm ? vllm_max_context : parseInt(process.env.NONO_SUMMARIZE_TOKEN_LIMIT, 10) || 40000;
+		const token_limit = use_vllm ? vllm_max_context : 80000;
 		const clonedHistory = JSON.parse(JSON.stringify(session.history));
 		pruneHistory(clonedHistory, true);
-		const current_tokens = Math.round(JSON.stringify(clonedHistory).length / 3.7);
+		const current_tokens = Math.round(JSON.stringify(clonedHistory).length / 3.3);
 		latest_context_size = current_tokens;
 		const pct = token_limit > 0 ? Math.round((current_tokens / token_limit) * 100) : 0;
 		const formatted_current = (current_tokens / 1000).toFixed(1) + 'K';

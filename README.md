@@ -108,7 +108,6 @@ Place these in your `.env` files (checked at `./.env`, the script directory's `.
 | `GEMINI_MODEL`                | The Gemini model to use for the agent.                                             | `gemini-3.5-flash` |
 | `NONO_VOLUME`                 | Volume level for audio chime notifications (between `0` and `1`).                  | `0.6`              |
 | `NONO_THEME`                  | Custom terminal syntax highlighting theme (JSON string or path to JSON file).      | Hardcoded default  |
-| `NONO_SUMMARIZE_TOKEN_LIMIT`  | Token threshold before initiating background conversation summarization.           | `20000`            |
 | `NONO_SUMMARIZE_OUTPUT_LIMIT` | Character threshold before intercepting and summarizing large tool outputs.        | `10000`            |
 | `LARGE_OUTPUT_TURNS`          | Number of ReAct loops a large tool output remains in conversation history context. | `4`                |
 | `NONO_CURRENCY`               | Currency symbol or code displayed in consumption auditing tables.                  | `€`                |
