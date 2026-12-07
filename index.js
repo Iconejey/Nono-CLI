@@ -3289,11 +3289,7 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 					}
 
 					// Update deduplication tracker
-					if (isStateChangingTool(name)) {
-						last_executed_tool = null;
-					} else {
-						last_executed_tool = { name, args };
-					}
+					last_executed_tool = { name, args };
 				}
 
 				current_tool_being_called = null;

@@ -126,6 +126,8 @@ export async function patchFile({ file_path, search_block, replace_block }) {
 	const normalized_search = search_block.replace(/\r\n/g, '\n');
 	const normalized_replace = replace_block.replace(/\r\n/g, '\n');
 
+	if (normalized_search === normalized_replace) throw new Error(`search_block and replace_block are identical. No changes were made to file: ${file_path}`);
+
 	const index = normalized_content.indexOf(normalized_search);
 	if (index === -1) {
 		throw new Error(`Search block not found in file: ${file_path}`);

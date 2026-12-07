@@ -73,8 +73,9 @@ export function cleanModelText(text) {
 	cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '');
 	cleaned = cleaned.replace(/<think>[\s\S]*/gi, '');
 
-	// Strip dangling tool-calling tags
-	cleaned = cleaned.replace(/<\/?\|?(tool_call|function|parameter)(=[a-zA-Z0-9_-]+)?\|?>/gi, '');
+	// Strip dangling tool-calling and thought tags
+	cleaned = cleaned.replace(/<\|channel\|?>thought[\s\S]*?(?:<\|?channel\|?>|<\/channel>|$)/gi, '');
+	cleaned = cleaned.replace(/<\/?\|?(tool_call|function|parameter|channel)(=[a-zA-Z0-9_-]+)?\|?>/gi, '');
 
 	// 4. Restore single-backtick inline code blocks
 	cleaned = cleaned.replace(/__INLINE_CODE_PLACEHOLDER_(\d+)__/g, (match, p1) => {
@@ -87,6 +88,19 @@ export function cleanModelText(text) {
 	});
 
 	return cleaned.trim();
+}
+
+function unescapeGemmaString(str) {
+	if (typeof str !== 'string') return str;
+	return str.replace(/\\([tnr"'\\])/g, (_, char) => {
+		if (char === 't') return '\t';
+		if (char === 'n') return '\n';
+		if (char === 'r') return '\r';
+		if (char === '"') return '"';
+		if (char === "'") return "'";
+		if (char === '\\') return '\\';
+		return char;
+	});
 }
 
 export function parseGemmaArgs(args_str) {
@@ -107,14 +121,18 @@ export function parseGemmaArgs(args_str) {
 		const key = m[1];
 		let val = m[2] ?? m[3] ?? m[4] ?? m[5];
 		if (val !== undefined) {
-			val = val.trim();
-			if (val === 'true') val = true;
-			else if (val === 'false') val = false;
-			else if (!isNaN(val) && val !== '') val = Number(val);
-			else if ((val.startsWith('{') && val.endsWith('}')) || (val.startsWith('[') && val.endsWith(']'))) {
-				try {
-					val = JSON.parse(val);
-				} catch (e) {}
+			if (m[2] !== undefined || m[3] !== undefined || m[4] !== undefined) {
+				val = unescapeGemmaString(val);
+			} else {
+				val = val.trim();
+				if (val === 'true') val = true;
+				else if (val === 'false') val = false;
+				else if (!isNaN(val) && val !== '') val = Number(val);
+				else if ((val.startsWith('{') && val.endsWith('}')) || (val.startsWith('[') && val.endsWith(']'))) {
+					try {
+						val = JSON.parse(val);
+					} catch (e) {}
+				}
 			}
 			args[key] = val;
 		}
