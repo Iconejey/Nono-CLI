@@ -1519,7 +1519,7 @@ const tools_declarations = [
 	},
 	{
 		name: 'patch_file',
-		description: 'Applies a specific diff, line replacement, or block modification to a file to minimize rewriting huge files.',
+		description: 'Applies a specific diff, line replacement, or block modification to a file to minimize rewriting huge files. Handles indentation whitespace (tabs/spaces) automatically.',
 		parameters: {
 			type: 'OBJECT',
 			properties: {
@@ -3351,11 +3351,33 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 					};
 				}
 
-				if (name !== 'write_file' && name !== 'patch_file' && name !== 'comment' && name !== 'final_answer' && name !== 'add_todo_item' && name !== 'update_todo_item') {
+				const is_error = result && (result.error || result.status === 'error');
+				if (is_error) {
+					const tool_progress = formatToolCallProgress(name, args);
+					const raw_err = result.error || result.message || 'Tool execution failed';
+					const err_summary = typeof raw_err === 'string' ? raw_err.split('\n')[0] : String(raw_err);
+					const failure_line = formatProgressLine(`• ${tool_progress} failed: ${err_summary}`, '\x1b[31m');
+					console.log(failure_line);
+				} else if (name === 'write_file' || name === 'patch_file') {
+					const verb = name === 'write_file' ? 'Writing' : 'Patching';
+					let deleted = 0;
+					let added = 0;
+					if (result && typeof result.diff === 'string') {
+						const diff_lines = result.diff.split('\n');
+						for (const dline of diff_lines) {
+							if (dline.startsWith('---') || dline.startsWith('+++') || dline.startsWith('@@') || dline.startsWith('diff') || dline.startsWith('index')) continue;
+							if (dline.startsWith('-')) deleted++;
+							else if (dline.startsWith('+')) added++;
+						}
+					}
+					const base_name = path.basename(args.file_path || '');
+					const progress_line = formatProgressLine(`• ${verb} ${base_name} \x1b[32m+${added}\x1b[0m \x1b[31m-${deleted}\x1b[0m`);
+					console.log(progress_line);
+				} else if (name !== 'comment' && name !== 'final_answer' && name !== 'add_todo_item' && name !== 'update_todo_item') {
 					const tool_progress = formatToolCallProgress(name, args);
 					const suffix = is_large ? ' \x1b[90m[large]\x1b[0m' : '';
-					const progressLine = formatProgressLine(`• ${tool_progress}${suffix}`);
-					console.log(progressLine);
+					const progress_line = formatProgressLine(`• ${tool_progress}${suffix}`);
+					console.log(progress_line);
 				}
 
 				const function_response_part = {
