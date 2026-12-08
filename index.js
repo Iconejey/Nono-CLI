@@ -44,6 +44,11 @@ if (verbose) process.argv.splice(verbose_idx, 1);
 const vllm_api_key = process.env.VLLM_API_KEY;
 const vllm_base_url = process.env.VLLM_BASE_URL;
 const vllm_stat_url = process.env.VLLM_STAT_URL;
+const vllm_temperature = process.env.VLLM_TEMPERATURE ? parseFloat(process.env.VLLM_TEMPERATURE) : 0.3;
+const vllm_presence_penalty = process.env.VLLM_PRESENCE_PENALTY ? parseFloat(process.env.VLLM_PRESENCE_PENALTY) : 0.3;
+const vllm_repetition_penalty = process.env.VLLM_REPETITION_PENALTY ? parseFloat(process.env.VLLM_REPETITION_PENALTY) : 1.05;
+const vllm_top_p = process.env.VLLM_TOP_P ? parseFloat(process.env.VLLM_TOP_P) : 0.95;
+const vllm_min_p = process.env.VLLM_MIN_P ? parseFloat(process.env.VLLM_MIN_P) : 0.05;
 const has_vllm_env = !!vllm_base_url;
 const use_vllm = has_vllm_env && !force_gemini;
 
@@ -2991,6 +2996,7 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 
 	// Start the ReAct execution loop
 	let last_executed_tool = null;
+	let consecutive_duplicate_count = 0;
 	const grounding_sources = [];
 	const web_search_queries = [];
 
@@ -3033,7 +3039,14 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 							messages: openAIMessages,
 							tools: openAITools,
 							tool_choice: 'auto',
-							stream: false
+							stream: false,
+							temperature: vllm_temperature,
+							presence_penalty: vllm_presence_penalty,
+							top_p: vllm_top_p,
+							extra_body: {
+								repetition_penalty: vllm_repetition_penalty,
+								min_p: vllm_min_p
+							}
 						});
 
 						is_talking_active = false;
@@ -3288,11 +3301,16 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 				let result;
 				// Deduplication check
 				if (last_executed_tool && last_executed_tool.name === name && areArgsEqual(last_executed_tool.args, args)) {
+					consecutive_duplicate_count++;
+					if (consecutive_duplicate_count >= 3) {
+						throw new Error(`Infinite loop detected: tool "${name}" was called 3 consecutive times with identical parameters.`);
+					}
 					result = {
 						status: 'error',
 						error: `Warning: Consecutive identical tool call to "${name}" detected with the exact same parameters. Please check your previous findings/comments or vary your query parameters to avoid an infinite loop.`
 					};
 				} else {
+					consecutive_duplicate_count = 0;
 					const tool_fn = tools_mapping[name];
 					if (!tool_fn) {
 						result = { error: `Tool "${name}" is not implemented.` };
