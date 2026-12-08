@@ -8,7 +8,7 @@ import { exec, execSync, spawn, spawnSync } from 'child_process';
 import readline from 'readline';
 import dotenv from 'dotenv';
 import { generateChimeWav, playChime } from './src/utils/sound.js';
-import { convertToOpenAIMessages, cleanModelText, parseTextToolCalls, convertToGeminiResponse, convertGeminiToolsToOpenAI, pruneHistory, sanitizeHistory, cleanThinkingFromMessage } from './src/utils/llm.js';
+import { convertToOpenAIMessages, cleanModelText, convertToGeminiResponse, convertGeminiToolsToOpenAI, pruneHistory, sanitizeHistory, cleanThinkingFromMessage } from './src/utils/llm.js';
 import { writeDetails, getDetailsPath, setDetailsPath } from './src/utils/logger.js';
 import { loadCustomTheme, getCustomTheme } from './src/utils/theme.js';
 import { formatK, stripAnsi, getPRNameFromPPID, formatElapsedTime, formatProgressLine, formatToolCallProgress, processInlineStyles, formatTable, spawnInNewTerminalTab } from './src/utils/terminal.js';
@@ -3050,32 +3050,11 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 						const usage = oai_response.usage;
 
 						let content_text = (choice?.message?.content || '').trim();
-
-						// Strip dangling/leftover characters at the start of content
-						if (content_text.startsWith('</think>')) {
-							content_text = content_text.substring(8).trim();
-						}
-						if (content_text.startsWith(')') || content_text.startsWith('}')) {
-							content_text = content_text.substring(1).trim();
-						}
-						if (content_text.startsWith('</think>')) {
-							content_text = content_text.substring(8).trim();
-						}
-
-						// Clean up dangling parenthesis/braces/malformed tags before <tool_call>
-						content_text = content_text.replace(/[\r\n]\s*[)}]\s*(?=[\r\n]\s*<\|?tool_call\|?>)/gi, '\n');
-						content_text = content_text.replace(/<\|?tool_call\|?>\s*[)}]\s*(?=[\r\n]\s*<\|?tool_call\|?>)/gi, '');
-
-						let reasoning = (choice?.message?.reasoning_content || '').trim();
+						let reasoning = (choice?.message?.reasoning_content || choice?.message?.reasoning || '').trim();
 						let full_text = content_text;
 
 						if (reasoning) {
 							full_text = `<think>${reasoning}</think>\n${full_text}`;
-						} else {
-							// If no reasoning_content, check if content_text has a dangling closing tag
-							if (full_text.includes('</think>') && !full_text.includes('<think>')) {
-								full_text = `<think>${full_text}`;
-							}
 						}
 
 						if (verbose && full_text) {
