@@ -7,6 +7,8 @@ export function convertToOpenAIMessages(history, system_instruction) {
 		});
 	}
 
+	const last_tool_call_ids = {};
+
 	for (const msg of history) {
 		if (!msg) continue;
 		const role = msg.role === 'model' ? 'assistant' : 'user';
@@ -15,11 +17,16 @@ export function convertToOpenAIMessages(history, system_instruction) {
 		const tool_calls = [];
 		const tool_messages = [];
 
-		for (const part of parts) {
+		for (let i = 0; i < parts.length; i++) {
+			const part = parts[i];
 			if (part.text) text += part.text;
 			if (part.functionCall) {
+				if (!part.functionCall.id) {
+					part.functionCall.id = `call_${part.functionCall.name}_${i}`;
+				}
+				last_tool_call_ids[part.functionCall.name] = part.functionCall.id;
 				tool_calls.push({
-					id: part.functionCall.id || `call_${Math.random().toString(36).substring(2, 11)}`,
+					id: part.functionCall.id,
 					type: 'function',
 					function: {
 						name: part.functionCall.name,
@@ -28,9 +35,10 @@ export function convertToOpenAIMessages(history, system_instruction) {
 				});
 			}
 			if (part.functionResponse) {
+				const tool_call_id = part.functionResponse.id || last_tool_call_ids[part.functionResponse.name] || `call_${part.functionResponse.name}`;
 				tool_messages.push({
 					role: 'tool',
-					tool_call_id: part.functionResponse.id || `call_${part.functionResponse.name}`,
+					tool_call_id: tool_call_id,
 					content: JSON.stringify(part.functionResponse.response)
 				});
 			}

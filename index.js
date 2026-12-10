@@ -44,10 +44,11 @@ if (verbose) process.argv.splice(verbose_idx, 1);
 const vllm_api_key = process.env.VLLM_API_KEY;
 const vllm_base_url = process.env.VLLM_BASE_URL;
 const vllm_stat_url = process.env.VLLM_STAT_URL;
-const vllm_temperature = process.env.VLLM_TEMPERATURE ? parseFloat(process.env.VLLM_TEMPERATURE) : 0.3;
-const vllm_presence_penalty = process.env.VLLM_PRESENCE_PENALTY ? parseFloat(process.env.VLLM_PRESENCE_PENALTY) : 0.3;
-const vllm_repetition_penalty = process.env.VLLM_REPETITION_PENALTY ? parseFloat(process.env.VLLM_REPETITION_PENALTY) : 1.05;
+const vllm_temperature = process.env.VLLM_TEMPERATURE ? parseFloat(process.env.VLLM_TEMPERATURE) : 0.1;
+const vllm_presence_penalty = process.env.VLLM_PRESENCE_PENALTY ? parseFloat(process.env.VLLM_PRESENCE_PENALTY) : 0.0;
+const vllm_repetition_penalty = process.env.VLLM_REPETITION_PENALTY ? parseFloat(process.env.VLLM_REPETITION_PENALTY) : 1.0;
 const vllm_top_p = process.env.VLLM_TOP_P ? parseFloat(process.env.VLLM_TOP_P) : 0.95;
+const vllm_top_k = process.env.VLLM_TOP_K ? parseInt(process.env.VLLM_TOP_K, 10) : 20;
 const vllm_min_p = process.env.VLLM_MIN_P ? parseFloat(process.env.VLLM_MIN_P) : 0.05;
 const has_vllm_env = !!vllm_base_url;
 const use_vllm = has_vllm_env && !force_gemini;
@@ -3045,6 +3046,7 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 							top_p: vllm_top_p,
 							extra_body: {
 								repetition_penalty: vllm_repetition_penalty,
+								top_k: vllm_top_k,
 								min_p: vllm_min_p
 							}
 						});
@@ -3101,6 +3103,7 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 							model: model_name,
 							contents: history,
 							config: {
+								temperature: parseFloat(process.env.GEMINI_TEMPERATURE || '0.2'),
 								systemInstruction: getSystemInstructionWithTodo(is_initial_pr_review ? pr_review_system_prompt : system_prompt),
 								tools: [
 									{
