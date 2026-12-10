@@ -170,8 +170,8 @@ function adaptIndentation(replace_lines, search_lines, target_lines) {
 }
 
 export async function patchFile({ file_path, search_block, replace_block }) {
-	if (!search_block) throw new Error('Missing search_block parameter for patch_file');
-	if (!replace_block) throw new Error('Missing replace_block parameter for patch_file');
+	if (typeof search_block !== 'string' || search_block.length === 0) throw new Error('Missing search_block parameter for patch_file');
+	if (typeof replace_block !== 'string') throw new Error('Missing replace_block parameter for patch_file');
 	const abs_path = path.resolve(file_path);
 	if (!fs.existsSync(abs_path)) {
 		throw new Error(`File does not exist: ${file_path}`);
