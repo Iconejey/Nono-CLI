@@ -31,10 +31,10 @@ dotenv.config({
 });
 dotenv.config({ path: path.join(dir_name, '.env'), quiet: true });
 
-// Detect forceGemini early so we can configure clients accordingly
-const gemini_idx_early = process.argv.indexOf('--gemini');
-const force_gemini = gemini_idx_early !== -1;
-if (force_gemini) process.argv.splice(gemini_idx_early, 1);
+// Detect forceVllm early so we can configure clients accordingly
+const vllm_idx_early = process.argv.indexOf('--vllm');
+const force_vllm = vllm_idx_early !== -1;
+if (force_vllm) process.argv.splice(vllm_idx_early, 1);
 
 // Detect verbose arg early
 const verbose_idx = process.argv.indexOf('--verbose');
@@ -51,7 +51,7 @@ const vllm_top_p = process.env.VLLM_TOP_P ? parseFloat(process.env.VLLM_TOP_P) :
 const vllm_top_k = process.env.VLLM_TOP_K ? parseInt(process.env.VLLM_TOP_K, 10) : 20;
 const vllm_min_p = process.env.VLLM_MIN_P ? parseFloat(process.env.VLLM_MIN_P) : 0.05;
 const has_vllm_env = !!vllm_base_url;
-const use_vllm = has_vllm_env && !force_gemini;
+const use_vllm = force_vllm;
 
 const api_key = process.env.GEMINI_API_KEY;
 const model_name = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
@@ -74,6 +74,12 @@ let prReviewFinished = false;
 if (!use_vllm && !api_key && !['--details', '--help', '-h', '--summarize-background', '--raw', '--resume', '--list-instructions', '--add-instructions'].includes(process.argv[2])) {
 	console.error('\x1b[31mError: GEMINI_API_KEY is not set.\x1b[0m');
 	console.error('Please configure your GEMINI_API_KEY in a .env file.');
+	process.exit(1);
+}
+
+if (use_vllm && !vllm_base_url && !['--details', '--help', '-h', '--summarize-background', '--raw', '--resume', '--list-instructions', '--add-instructions'].includes(process.argv[2])) {
+	console.error('\x1b[31mError: VLLM_BASE_URL is not set.\x1b[0m');
+	console.error('Please configure your VLLM_BASE_URL in a .env file to use --vllm.');
 	process.exit(1);
 }
 
@@ -1731,12 +1737,6 @@ async function ensureVllmInitialized() {
 }
 
 async function main() {
-	if (!use_vllm) {
-		if (process.argv[2] !== '--summarize-background' && !['--details', '--help', '-h', '--clear', '--resume', '--list-instructions', '--add-instructions'].includes(process.argv[2])) {
-			console.warn('\x1b[33mWarning: The Gemini API will be used for the current task.\x1b[0m');
-		}
-	}
-
 	const skip_vllm_init_args = ['--help', '-h', '--clear', '--list-instructions', '--add-instructions', '--details', '--resume', '--summarize-background'];
 	const is_skip_init = skip_vllm_init_args.includes(process.argv[2]);
 
@@ -1825,7 +1825,7 @@ async function main() {
   nono --list-instructions   List the path of each nono.md file that will be used in the current folder
   nono --add-instructions    Create an empty nono.md file and open it in VS Code
   nono --commit              Generate commit message suggestions for staged edits and commit
-  nono --gemini              Force using the Gemini API even if VLLM is configured
+  nono --vllm                Run using vLLM instead of the default Gemini API
   nono --verbose             Show the whole raw vLLM responses
   nono --details             Open the logs and details of the current session in VS Code
   nono --pr-review [url] [--auto] Run a GitHub PR review on the specified PR URL, with interactive comment selection or automatic submission
