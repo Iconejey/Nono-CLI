@@ -805,6 +805,21 @@ function askUser(question, play_sound = true) {
 	});
 }
 
+// Reusable helper to ask the user a yes/no confirmation prompt
+async function askConfirm(question, defaultYes = true, color = null) {
+	const suffix = defaultYes ? ' [Y/n]: ' : ' [y/N]: ';
+	let promptText = `${question}${suffix}`;
+	if (color === 'blue') {
+		promptText = `\x1b[34m${question}${suffix}\x1b[0m`;
+	} else if (color) {
+		promptText = `${color}${question}${suffix}\x1b[0m`;
+	}
+	const ans = await askUser(promptText, true);
+	const trimmed = ans.trim().toLowerCase();
+	if (trimmed === '') return defaultYes;
+	return trimmed === 'y' || trimmed === 'yes';
+}
+
 // Reusable helper for key-selected choices with chevron selector
 async function chooseOption(options, headerText = null) {
 	const was_active = is_bottom_line_active;
@@ -1733,6 +1748,68 @@ async function ensureVllmInitialized() {
 			// silent fallback
 		}
 		if (!vllm_model_name) vllm_model_name = 'default-model';
+	}
+}
+
+async function checkAndPromptForUpdate(currentSessionPath = null) {
+	try {
+		const cache_dir = path.join(os.homedir(), '.cache', 'nono');
+		if (!fs.existsSync(cache_dir)) return;
+
+		const files = fs.readdirSync(cache_dir);
+		const sessionFiles = files
+			.filter(file => (file.startsWith('session-') || file.startsWith('session-pr-')) && file.endsWith('.json'))
+			.map(file => path.join(cache_dir, file))
+			.filter(filePath => filePath !== currentSessionPath);
+
+		let lastRunTime = 0;
+		for (const filePath of sessionFiles) {
+			try {
+				const stat = fs.statSync(filePath);
+				if (stat.mtimeMs > lastRunTime) {
+					lastRunTime = stat.mtimeMs;
+				}
+			} catch (e) {}
+		}
+
+		const oneHourMs = 60 * 60 * 1000;
+		const now = Date.now();
+		if (lastRunTime === 0 || now - lastRunTime >= oneHourMs) {
+			const repoDir = path.dirname(fileURLToPath(import.meta.url));
+			if (!fs.existsSync(path.join(repoDir, '.git'))) return;
+
+			try {
+				execSync('git fetch', { cwd: repoDir, timeout: 5000, stdio: 'ignore' });
+			} catch (e) {
+				return;
+			}
+
+			let behindCount = 0;
+			try {
+				const output = execSync('git rev-list --count HEAD..@{u}', { cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+				behindCount = parseInt(output, 10) || 0;
+			} catch (e) {
+				try {
+					const output = execSync('git rev-list --count HEAD..origin/main', { cwd: repoDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+					behindCount = parseInt(output, 10) || 0;
+				} catch (err) {}
+			}
+
+			if (behindCount > 0) {
+				const shouldUpdate = await askConfirm('A new version of Nono-CLI is available. Do you want to update?', true, 'blue');
+				if (shouldUpdate) {
+					console.log('\x1b[34mUpdating Nono-CLI...\x1b[0m');
+					try {
+						execSync('git pull', { cwd: repoDir, stdio: 'inherit' });
+						console.log('\x1b[32mSuccessfully updated Nono-CLI!\x1b[0m');
+					} catch (pullErr) {
+						console.error('\x1b[31mFailed to update Nono-CLI:\x1b[0m', pullErr.message);
+					}
+				}
+			}
+		}
+	} catch (e) {
+		// Silent error suppression
 	}
 }
 
@@ -2997,6 +3074,8 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 		} catch (e) {}
 	}
 	drawBottomLine();
+
+	await checkAndPromptForUpdate(session_path);
 
 	// Start the ReAct execution loop
 	let last_executed_tool = null;
