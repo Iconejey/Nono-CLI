@@ -3625,12 +3625,20 @@ Analyze the changed files, identify potential bugs or logic errors, and present 
 	fs.writeFileSync(session_path, JSON.stringify(history, null, 2), 'utf8');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-	main().catch(err => {
-		console.error('\x1b[31mFatal error:\x1b[0m', err);
-		playChime('error');
-		process.exit(1);
-	});
+if (process.argv[1]) {
+	let isMain = false;
+	try {
+		isMain = fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+	} catch {
+		isMain = path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+	}
+	if (isMain) {
+		main().catch(err => {
+			console.error('\x1b[31mFatal error:\x1b[0m', err);
+			playChime('error');
+			process.exit(1);
+		});
+	}
 }
 
 export { formatMarkdownForTerminal };
